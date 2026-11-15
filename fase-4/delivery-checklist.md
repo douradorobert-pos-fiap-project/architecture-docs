@@ -3,12 +3,20 @@
 ## Código e qualidade
 
 - [x] Três serviços independentes, Dockerfiles, manifests e pipelines.
-- [x] Cobertura local: OS 97,23% (54 testes), Billing 94,97% (63), Execution 93,65% (48); quality gates aprovados.
+- [x] Cobertura local: OS 97,23% (59 testes), Billing 94,97% (68), Execution 93,65% (52); quality gates aprovados.
 - [x] Saga, mensageria, Inbox/Outbox, compensações e BDD versionados.
 - [x] Swagger/OpenAPI nativo em cada FastAPI (`/docs`, `/openapi.json`).
-- [ ] Criar/push dos repositórios remotos e configurar PR obrigatório/checks.
+- [x] Bucket de state criado e validado com versionamento, AES-256, bloqueio público e operações de lockfile.
+- [x] Backend remoto inicializado e Terraform validado nos três repositórios.
+- [x] Lambda plan: 1 criação, 0 alterações, 0 destruições.
+- [x] Shared plan revisado: 65 criações, incluindo SQS/DLQ e DynamoDB; bloqueado somente pela Lambda ausente.
+- [x] Database plan bloqueado de forma esperada pela VPC ainda ausente.
+- [ ] Fazer push das branches e atualizar/criar PRs.
+- [ ] Configurar Variables, Secrets, environment `sandbox` e proteção de `main`.
+- [ ] Executar manualmente e revisar os applies na ordem documentada.
 - [ ] Executar pipelines remotos e anexar artifacts/prints.
-- [ ] Autorizar/revisar Terraform plan e deploy AWS.
+- [ ] Configurar credenciais e webhook de teste do Mercado Pago.
+- [ ] Executar smoke/BDD no ambiente implantado e coletar evidências de New Relic.
 
 ## PDF
 

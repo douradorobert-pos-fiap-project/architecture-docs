@@ -1,46 +1,47 @@
-# Validação de permissões do AWS Academy Sandbox
+# Validação do AWS Academy Sandbox
 
-## Objetivo
+## Sessão validada
 
-Verificar, sem provisionar ou modificar recursos, se a sessão temporária do AWS Academy permite consultar SQS, DynamoDB, ECR e EKS. O resultado orienta a habilitação das variáveis Terraform da Fase 4; ele não substitui um `terraform plan` e nunca autoriza `apply`.
+Validação realizada em 2026-11-15, região `us-east-1`:
 
-## Auditor somente leitura
+- conta: `891377055171`;
+- principal: sessão assumida `voclabs`;
+- role existente: `arn:aws:iam::891377055171:role/LabRole`;
+- consultas de SQS, DynamoDB, ECR, EKS, RDS, Lambda e IAM: permitidas;
+- Lambda `CpfValidatorTest`: ausente;
+- VPC/EKS/RDS da solução: ausentes antes dos applies.
 
-O script `shared-infra/scripts/check-fase4-permissions.sh` executa exclusivamente:
+Credenciais antigas exportadas foram removidas da sessão. A AWS CLI leu `~/.aws/credentials`; nenhum valor foi impresso ou persistido nesta documentação.
 
-- `sts get-caller-identity`;
-- `sqs list-queues`;
-- `dynamodb list-tables`;
-- `ecr describe-repositories`;
-- `eks list-clusters`.
+## Backend S3
 
-Ele exige `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN` já presentes no ambiente, não grava credenciais e não imprime seus valores. A região padrão é `us-east-1`, substituível por `AWS_REGION` ou `AWS_DEFAULT_REGION`.
+Foi criado `terraform-state-891377055171-us-east-1`. As verificações confirmaram:
 
-```bash
-cd shared-infra
-scripts/check-fase4-permissions.sh
-```
+- região `us-east-1` (`LocationConstraint=null` é a representação da API);
+- versionamento `Enabled`;
+- criptografia padrão `AES256`;
+- os quatro controles de bloqueio público habilitados;
+- PutObject, GetObject e DeleteObject permitidos com conteúdo temporário não sensível;
+- objeto de validação removido por delete marker.
 
-Cada capacidade é classificada como `ALLOWED` ou `DENIED_OR_UNAVAILABLE`. A segunda classificação inclui tanto ausência de permissão quanto indisponibilidade/expiração da sessão, pois o auditor evita expor detalhes potencialmente sensíveis retornados pela AWS CLI.
+## Simulação dos runners
 
-## Resultado da sessão atual
+### Lambda
 
-Status em 2026-11-12: **inconclusivo — identidade AWS indisponível**.
+Preflight, backend `lambda/terraform.tfstate`, `terraform validate` e `terraform plan` passaram. Resultado: **1 a criar, 0 a alterar, 0 a destruir**, referente a `CpfValidatorTest` usando `LabRole`. Nenhum plan foi aplicado.
 
-A consulta somente leitura foi autorizada e executada, mas `sts get-caller-identity` retornou `DENIED_OR_UNAVAILABLE`. Isso indica credenciais expiradas/inválidas ou ausência da permissão básica na sessão atual. O auditor encerrou nesse ponto e não consultou SQS, DynamoDB, ECR ou EKS; consequentemente, suas permissões permanecem **não confirmadas**.
+### Shared infrastructure
 
-As validações locais confirmam que o script possui sintaxe Bash válida, falha de forma segura quando não há credenciais e classifica respostas permitidas/negadas usando uma AWS CLI simulada. Nenhuma operação de escrita foi executada.
+Backend `sandbox/terraform.tfstate` e `terraform validate` passaram. Conta, role e bucket foram validados. O preflight e o fim do plan bloquearam na leitura de `CpfValidatorTest`, corretamente ausente.
 
-## Decisão e fallback
+Antes desse erro de dependência, o plan calculou **65 criações, 0 alterações e 0 destruições**. Os outputs incluem três filas, três DLQs e `sandbox-execution-service`. A validação detectou toggles ausentes do tfvars; isso foi corrigido com teste de regressão e commit próprio.
 
-- SQS continua sendo a mensageria-alvo na AWS, mas `enable_messaging` permanece `false` até uma sessão confirmar a capacidade.
-- DynamoDB continua sendo o banco do Execution Service, mas `enable_execution_dynamodb` permanece `false` até a confirmação.
-- Desenvolvimento, testes integrados, BDD e CI usam ElasticMQ e DynamoDB Local, sem dependência contínua da AWS.
-- Se SQS estiver proibido, a substituição por RabbitMQ no EKS exige nova decisão arquitetural aprovada; não haverá fallback silencioso em produção.
-- Um resultado `ALLOWED` é evidência de consulta, não garantia de permissão para criação. Qualquer provisionamento continua condicionado a autorização explícita e a um `terraform plan` revisado.
+### Database infrastructure
 
-## Limitações
+Backend `database/terraform.tfstate` e `terraform validate` passaram. O preflight e o plan bloquearam porque `sandbox-vpc` ainda não existe, dependência esperada de `shared-infra`. Nenhum banco foi criado.
 
-- As credenciais do Academy são temporárias; o resultado representa apenas a sessão e o momento consultados.
-- Operações `list`/`describe` não comprovam permissões de criação, alteração ou exclusão.
-- O auditor não consulta políticas IAM e não tenta contornar restrições do sandbox.
+## Conclusão e limites
+
+O Sandbox suporta o backend S3 e as consultas necessárias para planejar a solução. A capacidade efetiva de criação dos recursos compartilhados só será comprovada no apply manual. A ordem obrigatória é Lambda → shared-infra → database-infra → bootstrap/migrations → serviços.
+
+SQS e DynamoDB permanecem habilitados no tfvars porque são requisitos funcionais. Desenvolvimento, testes integrados, BDD e CI continuam usando ElasticMQ e DynamoDB Local. Caso uma criação seja negada, registre o erro e avalie um fallback explícito; não desabilite silenciosamente recursos obrigatórios.
